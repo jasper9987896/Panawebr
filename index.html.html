@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Panaweb</title>
+<style>
+body{font-family:Arial;background:#f0f2f5;margin:0;}
+header{background:#1877f2;color:white;padding:15px;text-align:center;font-size:24px;}
+.container{width:90%;max-width:800px;margin:20px auto;}
+.card{background:white;padding:15px;margin-bottom:15px;border-radius:8px;box-shadow:0 0 5px rgba(0,0,0,0.1);}
+button{background:#1877f2;color:white;border:none;padding:8px 12px;border-radius:5px;cursor:pointer;}
+button:hover{opacity:0.8;}
+input,textarea{width:100%;padding:8px;margin-bottom:10px;}
+.like{color:#1877f2;cursor:pointer;}
+.admin{background:#ff4d4d;}
+.logout{background:#555;float:right;}
+.guestTag{color:red;font-size:12px;}
+</style>
+</head>
+<body>
+
+<header>
+Panaweb
+<button class="logout" onclick="logout()" id="logoutBtn" style="display:none;">Cerrar sesión</button>
+</header>
+
+<div class="container" id="auth">
+<div class="card">
+<h3>Registro</h3>
+<input type="email" id="regUser" placeholder="Email">
+<input type="password" id="regPass" placeholder="Contraseña">
+<button onclick="register()">Registrarse</button>
+</div>
+
+<div class="card">
+<h3>Login</h3>
+<input type="email" id="logUser" placeholder="Email">
+<input type="password" id="logPass" placeholder="Contraseña">
+<button onclick="login()">Iniciar sesión</button>
+<button onclick="loginGuest()">Entrar como invitado</button>
+</div>
+</div>
+
+<div class="container" id="app" style="display:none;">
+<div class="card">
+<h3>Crear publicación</h3>
+<textarea id="postText" placeholder="Escribe algo..."></textarea>
+<button onclick="createPost()">Publicar</button>
+</div>
+<div id="posts"></div>
+</div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, increment, getDocs }
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "TU_API_KEY",
+  authDomain: "TU_AUTH_DOMAIN",
+  projectId: "TU_PROJECT_ID",
+  storageBucket: "TU_BUCKET",
+  messagingSenderId: "TU_SENDER",
+  appId: "TU_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let currentUser = null;
+let isGuest = false;
+
+/* REGISTRO */
+window.register = function(){
+createUserWithEmailAndPassword(auth,regUser.value,regPass.value)
+.then(()=>alert("Usuario creado"))
+.catch(e=>alert(e.message));
+}
+
+/* LOGIN */
+window.login = function(){
+signInWithEmailAndPassword(auth,logUser.value,logPass.value)
+.catch(e=>alert(e.message));
+}
+
+/* GUEST */
+window.loginGuest = function(){
+isGuest = true;
+currentUser = { email: "Invitado_"+Math.floor(Math.random()*10000) };
+mostrarApp();
+loadPosts();
+}
+
+/* LOGOUT */
+window.logout = function(){
+if(!isGuest){ signOut(auth); }
+location.reload();
+}
+
+/* DETECTAR LOGIN REAL */
+onAuthStateChanged(auth,(user)=>{
+if(user){
+isGuest = false;
+currentUser = user;
+mostrarApp();
+loadPosts();
+}
+});
+
+function mostrarApp(){
+document.getElementById("auth").style.display="none";
+document.getElementById("app").style.display="block";
+document.getElementById("logoutBtn").style.display="inline-block";
+}
+
+/* CREAR POST */
+window.createPost = async function(){
+let text = postText.value.trim();
+if(!text) return;
+
+await addDoc(collection(db,"posts"),{
+user: currentUser.email,
+text: text,
+likes:0,
+created: Date.now()
+});
+postText.value="";
+}
+
+/* CARGAR POSTS */
+function loadPosts(){
+onSnapshot(collection(db,"posts"),snapshot=>{
+let container=document.getElementById("posts");
+container.innerHTML="";
+snapshot.forEach(docSnap=>{
+let post=docSnap.data();
+container.innerHTML+=`
+<div class="card">
+<b>${post.user} ${post.user.startsWith("Invitado_")?'<span class="guestTag">(Invitado)</span>':''}</b>
+<p>${post.text}</p>
+<p class="like" onclick="likePost('${docSnap.id}')">❤️ ${post.likes}</p>
+${(!isGuest && currentUser.email===post.user)?`
+<button class="admin" onclick="deletePost('${docSnap.id}')">Borrar</button>`:''}
+</div>`;
+});
+});
+}
+
+/* LIKE */
+window.likePost = async function(id){
+await updateDoc(doc(db,"posts",id),{likes:increment(1)});
+}
+
+/* BORRAR */
+window.deletePost = async function(id){
+await deleteDoc(doc(db,"posts",id));
+}
+
+</script>
+</body>
+</html>
